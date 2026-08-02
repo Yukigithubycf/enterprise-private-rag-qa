@@ -32,8 +32,8 @@ export default defineConfig(configEnv => {
       BUILD_TIME: JSON.stringify(buildTime)
     },
     server: {
-      host: '0.0.0.0',
-      port: 9527,
+      host: 'localhost',
+      port: 3000,
       open: true,
       proxy: createViteProxy(viteEnv, enableProxy),
       allowedHosts: ['u45964x883.zicp.vip']

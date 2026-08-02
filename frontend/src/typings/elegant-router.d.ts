@@ -21,7 +21,7 @@ declare module "@elegant-router/types" {
     "404": "/404";
     "500": "/500";
     "chat": "/chat";
-    "chat-history": "/chat-history";
+    "guest": "/guest";
     "iframe-page": "/iframe-page/:url";
     "knowledge-base": "/knowledge-base";
     "login": "/login/:module(pwd-login|code-login|register|reset-pwd|bind-wechat)?";
@@ -63,7 +63,7 @@ declare module "@elegant-router/types" {
     | "404"
     | "500"
     | "chat"
-    | "chat-history"
+    | "guest"
     | "iframe-page"
     | "knowledge-base"
     | "login"
@@ -89,9 +89,9 @@ declare module "@elegant-router/types" {
     | "403"
     | "404"
     | "500"
+    | "guest"
     | "iframe-page"
     | "login"
-    | "chat-history"
     | "chat"
     | "knowledge-base"
     | "org-tag"

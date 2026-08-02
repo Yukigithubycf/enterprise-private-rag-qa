@@ -8,7 +8,7 @@ defineOptions({
 });
 
 const chatStore = useChatStore();
-const { list } = storeToRefs(chatStore);
+const { list, activeConversationId } = storeToRefs(chatStore);
 
 const suggestedQuestions = [
   '查询最新报销制度中的审批流程',
@@ -16,7 +16,6 @@ const suggestedQuestions = [
   '检索某个客户方案的关键结论'
 ];
 
-const loading = ref(false);
 const scrollbarRef = ref<InstanceType<typeof NScrollbar>>();
 
 watch(() => [...list.value], scrollToBottom);
@@ -30,31 +29,6 @@ function scrollToBottom() {
   }, 100);
 }
 
-const range = ref<[number, number]>([dayjs().subtract(7, 'day').valueOf(), dayjs().add(1, 'day').valueOf()]);
-
-const params = computed(() => {
-  return {
-    start_date: dayjs(range.value[0]).format('YYYY-MM-DD'),
-    end_date: dayjs(range.value[1]).format('YYYY-MM-DD')
-  };
-});
-
-watchEffect(() => {
-  getList();
-});
-
-async function getList() {
-  loading.value = true;
-  const { error, data } = await request<Api.Chat.Message[]>({
-    url: 'users/conversation',
-    params: params.value
-  });
-  if (!error) {
-    list.value = data;
-  }
-  loading.value = false;
-}
-
 onMounted(() => {
   chatStore.scrollToBottom = scrollToBottom;
 });
@@ -66,21 +40,11 @@ function fillQuestion(question: string) {
 
 <template>
   <Suspense>
-    <NScrollbar ref="scrollbarRef" class="h-0 flex-auto">
-      <Teleport defer to="#header-extra">
-        <div class="h-full flex items-center px-6">
-          <NForm :model="params" label-placement="left" :show-feedback="false" inline>
-            <NFormItem label="时间">
-              <NDatePicker v-model:value="range" type="daterange" />
-            </NFormItem>
-          </NForm>
-        </div>
-      </Teleport>
-      <NSpin :show="loading">
-        <VueMarkdownItProvider>
-          <ChatMessage v-for="(item, index) in list" :key="index" :msg="item" />
-        </VueMarkdownItProvider>
-        <div v-if="!loading && !list.length" class="empty-workbench flex-col items-center justify-center py-22">
+    <NScrollbar ref="scrollbarRef" class="h-0 flex-auto pt-8px">
+      <VueMarkdownItProvider>
+        <ChatMessage v-for="(item, index) in list" :key="index" :msg="item" />
+      </VueMarkdownItProvider>
+      <div v-if="!list.length" class="empty-workbench flex-col items-center justify-center py-22">
           <div class="empty-mark flex-center">
             <icon-solar:chat-square-like-bold-duotone class="text-30px text-primary" />
           </div>
@@ -94,7 +58,6 @@ function fillQuestion(question: string) {
             </NButton>
           </div>
         </div>
-      </NSpin>
     </NScrollbar>
   </Suspense>
 </template>

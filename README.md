@@ -134,19 +134,15 @@ docker compose -f docs/docker-compose.yaml up -d
 
 ### 3. 配置模型服务
 
-项目默认通过 OpenAI 兼容接口访问本地或远程模型服务，默认配置指向：
+项目使用 DeepSeek 官方 API 进行对话，使用阿里云 DashScope 进行向量嵌入：
 
-- 聊天模型地址：`http://localhost:11434/v1/chat/completions`
-- 向量模型地址：`http://localhost:11434/v1/embeddings`
+- 聊天模型：DeepSeek API (`https://api.deepseek.com/v1`)，模型 `deepseek-chat`
+- 向量模型：智谱AI API (`https://open.bigmodel.cn/api/paas/v4`)，模型 `embedding-3`（1024维）
 
 可在 [src/main/resources/application.yml](./src/main/resources/application.yml) 中修改：
 
-- `deepseek.api.url`
-- `deepseek.api.model`
-- `deepseek.api.key`
-- `embedding.api.url`
-- `embedding.api.model`
-- `embedding.api.key`
+- `deepseek.api.url` / `deepseek.api.model` / `deepseek.api.key`
+- `embedding.api.url` / `embedding.api.model` / `embedding.api.key`
 
 ### 4. 启动后端
 

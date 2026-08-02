@@ -50,7 +50,7 @@ export function createRouteGuard(router: Router) {
       return;
     }
 
-    // the route need login but the user is not logged in, then switch to the login page
+    // if the route need login but the user is not logged in, then switch to the login page
     if (!isLogin) {
       next({ name: loginRoute, query: { redirect: to.fullPath } });
       return;
@@ -74,6 +74,7 @@ export function createRouteGuard(router: Router) {
  */
 async function initRoute(to: RouteLocationNormalized): Promise<RouteLocationRaw | null> {
   const routeStore = useRouteStore();
+  const authStore = useAuthStore();
 
   const notFoundRoute: RouteKey = 'not-found';
   const isNotFoundRoute = to.name === notFoundRoute;
@@ -93,6 +94,10 @@ async function initRoute(to: RouteLocationNormalized): Promise<RouteLocationRaw 
     };
 
     return location;
+  }
+
+  if (import.meta.env.VITE_AUTO_ADMIN_LOGIN === 'Y') {
+    await authStore.autoAdminLogin();
   }
 
   const isLogin = Boolean(localStg.get('token'));

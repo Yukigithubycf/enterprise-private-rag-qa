@@ -51,15 +51,14 @@ export const generatedRoutes: GeneratedRoute[] = [
     }
   },
   {
-    name: 'chat-history',
-    path: '/chat-history',
-    component: 'layout.base$view.chat-history',
+    name: 'guest',
+    path: '/guest',
+    component: 'layout.blank$view.guest',
     meta: {
-      title: 'chat-history',
-      i18nKey: 'route.chat-history',
-      roles: ['ADMIN'],
-      icon: 'solar:hashtag-chat-broken',
-      order: 2
+      title: 'guest',
+      i18nKey: 'route.guest',
+      constant: true,
+      hideInMenu: true
     }
   },
   {
@@ -82,6 +81,7 @@ export const generatedRoutes: GeneratedRoute[] = [
     meta: {
       title: 'knowledge-base',
       i18nKey: 'route.knowledge-base',
+      roles: ['GUEST', 'USER', 'ADMIN'],
       icon: 'solar:folder-line-duotone',
       order: 3
     }
@@ -106,7 +106,7 @@ export const generatedRoutes: GeneratedRoute[] = [
       title: 'org-tag',
       i18nKey: 'route.org-tag',
       icon: 'solar:tag-line-duotone',
-      roles: ['ADMIN'],
+      roles: ['GUEST', 'USER', 'ADMIN'],
       order: 4
     }
   },

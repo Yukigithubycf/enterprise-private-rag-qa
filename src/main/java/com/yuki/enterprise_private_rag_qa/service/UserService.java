@@ -607,7 +607,7 @@ public class UserService {
     
     /**
      * 删除组织标签
-     * 
+     *
      * @param tagId 标签ID
      * @param adminUsername 管理员用户名
      */
@@ -616,62 +616,77 @@ public class UserService {
         // 验证操作者是否为管理员
         User admin = userRepository.findByUsername(adminUsername)
                 .orElseThrow(() -> new CustomException("Admin not found", HttpStatus.NOT_FOUND));
-        
+
         if (admin.getRole() != User.Role.ADMIN) {
             throw new CustomException("Only administrators can delete organization tags", HttpStatus.FORBIDDEN);
         }
-        
+
         // 获取要删除的标签
         OrganizationTag tag = organizationTagRepository.findByTagId(tagId)
                 .orElseThrow(() -> new CustomException("Organization tag not found", HttpStatus.NOT_FOUND));
-        
+
         // 检查是否是特殊标签（如默认标签）
-        if (DEFAULT_ORG_TAG.equals(tagId)) {
+        if (DEFAULT_ORG_TAG.equalsIgnoreCase(tagId) || "admin".equalsIgnoreCase(tagId)) {
             throw new CustomException("Cannot delete the default organization tag", HttpStatus.BAD_REQUEST);
         }
-        
+
+        // 检查是否是私人标签
+        if (tagId.startsWith(PRIVATE_TAG_PREFIX)) {
+            throw new CustomException("Cannot delete a private organization tag", HttpStatus.BAD_REQUEST);
+        }
+
         // 检查是否有子标签
         List<OrganizationTag> children = organizationTagRepository.findByParentTag(tagId);
         if (!children.isEmpty()) {
             throw new CustomException("Cannot delete a tag with child tags", HttpStatus.BAD_REQUEST);
         }
-        
-        // 检查是否有用户使用此标签
-        List<User> users = userRepository.findAll();
-        for (User user : users) {
-            if (user.getOrgTags() != null && !user.getOrgTags().isEmpty()) {
-                Set<String> userTags = new HashSet<>(Arrays.asList(user.getOrgTags().split(",")));
-                if (userTags.contains(tagId)) {
-                    throw new CustomException("Cannot delete a tag that is assigned to users", HttpStatus.CONFLICT);
-                }
-                
-                // 检查是否被用作主组织标签
-                if (tagId.equals(user.getPrimaryOrg())) {
-                    throw new CustomException("Cannot delete a tag that is used as primary organization", HttpStatus.CONFLICT);
-                }
-            }
-        }
-        
-        // 检查是否有文档使用此标签（此处应检查file_upload表中的org_tag字段）
-        // 由于我们没有直接访问FileUploadRepository，这里采用简化的方式检查
-        // 实际实现中，应该注入FileUploadRepository并使用正确的查询方法
-        try {
-            long fileCount = 0; // 应该是 fileUploadRepository.countByOrgTag(tagId);
-            if (fileCount > 0) {
-                throw new CustomException("Cannot delete a tag that is associated with documents", HttpStatus.CONFLICT);
-            }
-        } catch (Exception e) {
-            logger.error("Error checking file usage of tag: {}", tagId, e);
-            throw new CustomException("Failed to check if tag is used by documents", HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-        
+
+        // 从所有用户的 org_tags 和 primary_org 中移除该标签
+        removeTagFromAllUsers(tagId);
+
         // 删除标签
         organizationTagRepository.delete(tag);
-        
+
         // 清除所有标签缓存，因为层级关系可能变化
         orgTagCacheService.invalidateAllEffectiveTagsCache();
-        
+
         logger.info("Organization tag deleted successfully: {}", tagId);
+    }
+
+    /**
+     * 从所有用户的组织标签和主组织标签中移除指定标签
+     */
+    private void removeTagFromAllUsers(String tagId) {
+        List<User> users = userRepository.findAll();
+        for (User user : users) {
+            boolean modified = false;
+
+            // 从 org_tags 中移除
+            if (user.getOrgTags() != null && !user.getOrgTags().isEmpty()) {
+                List<String> tagList = new ArrayList<>(Arrays.asList(user.getOrgTags().split(",")));
+                if (tagList.remove(tagId)) {
+                    modified = true;
+                    if (tagList.isEmpty()) {
+                        user.setOrgTags(null);
+                    } else {
+                        user.setOrgTags(String.join(",", tagList));
+                    }
+                }
+            }
+
+            // 如果该标签是用户的主组织标签，清除主组织标签
+            if (tagId.equals(user.getPrimaryOrg())) {
+                user.setPrimaryOrg(null);
+                modified = true;
+            }
+
+            if (modified) {
+                userRepository.save(user);
+                // 更新缓存
+                orgTagCacheService.deleteUserOrgTagsCache(user.getUsername());
+                orgTagCacheService.deleteUserEffectiveTagsCache(user.getUsername());
+            }
+        }
     }
     
     /**

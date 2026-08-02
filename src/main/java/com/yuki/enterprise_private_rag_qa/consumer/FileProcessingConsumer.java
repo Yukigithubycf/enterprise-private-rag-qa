@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 
 import com.yuki.enterprise_private_rag_qa.config.KafkaConfig;
 import com.yuki.enterprise_private_rag_qa.model.FileProcessingTask;
+import com.yuki.enterprise_private_rag_qa.model.FileUpload;
+import com.yuki.enterprise_private_rag_qa.repository.FileUploadRepository;
 import com.yuki.enterprise_private_rag_qa.service.ParseService;
 import com.yuki.enterprise_private_rag_qa.service.VectorizationService;
 
@@ -24,21 +26,27 @@ public class FileProcessingConsumer {
 
     private final ParseService parseService;
     private final VectorizationService vectorizationService;
+    private final FileUploadRepository fileUploadRepository;
     @Autowired
     private KafkaConfig kafkaConfig;
 
 
-    public FileProcessingConsumer(ParseService parseService, VectorizationService vectorizationService) {
+    public FileProcessingConsumer(ParseService parseService, VectorizationService vectorizationService,
+                                  FileUploadRepository fileUploadRepository) {
         this.parseService = parseService;
         this.vectorizationService = vectorizationService;
+        this.fileUploadRepository = fileUploadRepository;
     }
 
     @KafkaListener(topics = "#{kafkaConfig.getFileProcessingTopic()}", groupId = "#{kafkaConfig.getFileProcessingGroupId()}")
     public void processTask(FileProcessingTask task) {
         log.info("Received task: {}", task);
-        log.info("文件权限信息: userId={}, orgTag={}, isPublic={}", 
+        log.info("文件权限信息: userId={}, orgTag={}, isPublic={}",
                 task.getUserId(), task.getOrgTag(), task.isPublic());
-                
+
+        // 更新状态为处理中
+        updateVectorizationStatus(task.getFileMd5(), task.getUserId(), 1, null);
+
         InputStream fileStream = null;
         try {
             // 下载文件
@@ -54,16 +62,25 @@ public class FileProcessingConsumer {
             }
 
             // 解析文件
-            parseService.parseAndSave(task.getFileMd5(), fileStream, 
+            parseService.parseAndSave(task.getFileMd5(), fileStream,
                     task.getUserId(), task.getOrgTag(), task.isPublic());
             log.info("文件解析完成，fileMd5: {}", task.getFileMd5());
 
             // 向量化处理
-            vectorizationService.vectorize(task.getFileMd5(), 
+            vectorizationService.vectorize(task.getFileMd5(),
                     task.getUserId(), task.getOrgTag(), task.isPublic());
             log.info("向量化完成，fileMd5: {}", task.getFileMd5());
+
+            // 更新状态为已完成
+            updateVectorizationStatus(task.getFileMd5(), task.getUserId(), 2, null);
         } catch (Exception e) {
             log.error("Error processing task: {}", task, e);
+            // 更新状态为失败，并记录错误信息
+            String errorMsg = e.getMessage();
+            if (errorMsg != null && errorMsg.length() > 500) {
+                errorMsg = errorMsg.substring(0, 500);
+            }
+            updateVectorizationStatus(task.getFileMd5(), task.getUserId(), 3, errorMsg);
             // 抛出异常让 Kafka 的 DefaultErrorHandler 捕获并触发重试 / 死信
             throw new RuntimeException("Error processing task", e);
         } finally {
@@ -75,6 +92,29 @@ public class FileProcessingConsumer {
                     log.error("Error closing file stream", e);
                 }
             }
+        }
+    }
+
+    /**
+     * 更新向量化状态
+     * @param fileMd5 文件MD5
+     * @param userId 文件所属用户ID
+     * @param status 状态：0-未开始，1-处理中，2-已完成，3-失败
+     * @param errorMsg 错误信息（仅在失败时传入）
+     */
+    private void updateVectorizationStatus(String fileMd5, String userId, int status, String errorMsg) {
+        try {
+            FileUpload fileUpload = fileUploadRepository.findByFileMd5AndUserId(fileMd5, userId).orElse(null);
+            if (fileUpload != null) {
+                fileUpload.setVectorizationStatus(status);
+                fileUpload.setVectorizationError(status == 3 ? errorMsg : null);
+                fileUploadRepository.save(fileUpload);
+                log.info("更新向量化状态: fileMd5={}, userId={}, status={}", fileMd5, userId, status);
+            } else {
+                log.warn("未找到文件记录: fileMd5={}, userId={}", fileMd5, userId);
+            }
+        } catch (Exception e) {
+            log.error("更新向量化状态失败: fileMd5={}, userId={}, status={}", fileMd5, userId, status, e);
         }
     }
 

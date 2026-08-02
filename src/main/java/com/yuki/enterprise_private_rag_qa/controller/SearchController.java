@@ -54,11 +54,11 @@ public class SearchController {
                     "开始混合检索: query=%s, topK=%d", query, topK);
             
             List<SearchResult> results;
-            if (userId != null) {
-                // 如果有用户ID，使用带权限的搜索
+            if (userId != null && !"guest".equals(userId)) {
+                // 如果有用户ID（非游客），使用带权限的搜索
                 results = hybridSearchService.searchWithPermission(query, userId, topK);
             } else {
-                // 如果没有用户ID，使用普通搜索（仅公开内容）
+                // 游客或没有用户ID，使用普通搜索（仅公开内容）
                 results = hybridSearchService.search(query, topK);
             }
             

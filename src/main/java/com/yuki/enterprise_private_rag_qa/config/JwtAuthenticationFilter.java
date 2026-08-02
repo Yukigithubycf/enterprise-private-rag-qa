@@ -16,6 +16,7 @@ import com.yuki.enterprise_private_rag_qa.service.CustomUserDetailsService;
 import com.yuki.enterprise_private_rag_qa.utils.JwtUtils;
 
 import java.io.IOException;
+import java.util.Collections;
 
 /**
  * 自定义的过滤器，用于解析请求头中的 JWT Token，并验证用户身份。
@@ -72,7 +73,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 
                 // 设置用户认证信息
                 if (username != null && !username.isEmpty()) {
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                    UserDetails userDetails;
+                    // 游客用户无需查数据库，直接使用 JWT claims 中的角色
+                    if ("guest".equals(username)) {
+                        String role = jwtUtils.extractRoleFromToken(token);
+                        String authority = role != null ? "ROLE_" + role : "ROLE_GUEST";
+                        userDetails = new org.springframework.security.core.userdetails.User(
+                                username, "",
+                                Collections.singletonList(
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority(authority)
+                                )
+                        );
+                    } else {
+                        userDetails = userDetailsService.loadUserByUsername(username);
+                    }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -81,8 +95,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
             filterChain.doFilter(request, response); // 继续执行过滤链
         } catch (Exception e) {
-            // 记录错误日志
+            // 记录错误日志，并继续过滤链
             logger.error("Cannot set user authentication: {}", e);
+            filterChain.doFilter(request, response);
         }
     }
 

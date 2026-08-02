@@ -21,9 +21,13 @@ watch(wsData, val => {
   const assistant = list.value[list.value.length - 1];
   if (!assistant || assistant.role !== 'assistant') return;
 
-  if (data.type === 'completion' && data.status === 'finished' && assistant.status !== 'error')
+  if (data.type === 'completion' && data.status === 'finished' && assistant.status !== 'error') {
     assistant.status = 'finished';
-  else if (data.type === 'stop') assistant.status = 'finished';
+    chatStore.fetchConversations();
+  } else if (data.type === 'stop') {
+    assistant.status = 'finished';
+    chatStore.fetchConversations();
+  }
   if (data.error) assistant.status = 'error';
   else if (data.chunk) {
     assistant.status = 'loading';
@@ -48,7 +52,7 @@ const handleSend = async () => {
     content: input.value.message,
     role: 'user'
   });
-  chatStore.wsSend(input.value.message);
+  chatStore.sendMessage(input.value.message);
   list.value.push({
     content: '',
     role: 'assistant',
@@ -100,7 +104,7 @@ const handShortcut = (e: KeyboardEvent) => {
     <textarea
       ref="inputRef"
       v-model.trim="input.message"
-      placeholder="向企业知识库提问，例如：总结销售合同审批流程"
+      placeholder="向企业知识库提问："
       class="chat-input min-h-10 w-full cursor-text resize-none b-none bg-transparent caret-[rgb(var(--primary-color))] outline-none"
       @keydown="handShortcut"
     />

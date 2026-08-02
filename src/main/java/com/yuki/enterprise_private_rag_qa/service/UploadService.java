@@ -28,6 +28,8 @@ import java.util.stream.Collectors;
 public class UploadService {
 
     private static final Logger logger = LoggerFactory.getLogger(UploadService.class);
+    public static final long MAX_FILE_SIZE_BYTES = 200L * 1024 * 1024;
+    private static final long CHUNK_SIZE_BYTES = 5L * 1024 * 1024;
 
     // 用于缓存已上传分片的信息
     @Autowired
@@ -63,6 +65,8 @@ public class UploadService {
      */
     public void uploadChunk(String fileMd5, int chunkIndex, long totalSize, String fileName, 
                            MultipartFile file, String orgTag, boolean isPublic, String userId) throws IOException {
+        validateUploadChunk(chunkIndex, totalSize, file.getSize());
+
         // 获取文件类型信息
         String fileType = getFileType(fileName);
         String contentType = file.getContentType();
@@ -72,8 +76,13 @@ public class UploadService {
         
         try {
             // 检查 file_upload 表中是否存在该 file_md5
-            boolean fileExists = fileUploadRepository.findByFileMd5AndUserId(fileMd5, userId).isPresent();
+            Optional<FileUpload> existingFile = fileUploadRepository.findByFileMd5AndUserId(fileMd5, userId);
+            boolean fileExists = existingFile.isPresent();
             logger.debug("检查文件记录是否存在 => fileMd5: {}, fileName: {}, fileType: {}, exists: {}", fileMd5, fileName, fileType, fileExists);
+
+            if (existingFile.isPresent() && existingFile.get().getTotalSize() != totalSize) {
+                throw new IllegalArgumentException("文件总大小与已有上传记录不一致");
+            }
             
             if (!fileExists) {
                 logger.info("创建新的文件记录 => fileMd5: {}, fileName: {}, fileType: {}, totalSize: {}, userId: {}, orgTag: {}, isPublic: {}", 
@@ -228,6 +237,27 @@ public class UploadService {
             logger.error("分片上传过程中发生错误 => fileMd5: {}, fileName: {}, fileType: {}, chunkIndex: {}, 错误类型: {}, 错误信息: {}", 
                        fileMd5, fileName, fileType, chunkIndex, e.getClass().getName(), e.getMessage(), e);
             throw e; // 重新抛出异常供上层处理
+        }
+    }
+
+    private void validateUploadChunk(int chunkIndex, long totalSize, long actualChunkSize) {
+        if (totalSize <= 0) {
+            throw new IllegalArgumentException("文件大小必须大于0");
+        }
+        if (totalSize > MAX_FILE_SIZE_BYTES) {
+            throw new IllegalArgumentException("单个文件不能超过200MB");
+        }
+
+        int totalChunks = (int) Math.ceil((double) totalSize / CHUNK_SIZE_BYTES);
+        if (chunkIndex < 0 || chunkIndex >= totalChunks) {
+            throw new IllegalArgumentException("分片索引超出文件范围");
+        }
+
+        long expectedChunkSize = chunkIndex == totalChunks - 1
+                ? totalSize - (long) chunkIndex * CHUNK_SIZE_BYTES
+                : CHUNK_SIZE_BYTES;
+        if (actualChunkSize != expectedChunkSize) {
+            throw new IllegalArgumentException("分片大小与文件总大小不匹配");
         }
     }
 
@@ -487,11 +517,10 @@ public class UploadService {
             
             long totalSize = fileUpload.get().getTotalSize();
             // 默认每个分片5MB
-            int chunkSize = 5 * 1024 * 1024;
-            int totalChunks = (int) Math.ceil((double) totalSize / chunkSize);
+            int totalChunks = (int) Math.ceil((double) totalSize / CHUNK_SIZE_BYTES);
             
             logger.info("文件总分片数计算结果 => fileMd5: {}, userId: {}, totalSize: {}, chunkSize: {}, totalChunks: {}", 
-                      fileMd5, userId, totalSize, chunkSize, totalChunks);
+                      fileMd5, userId, totalSize, CHUNK_SIZE_BYTES, totalChunks);
             return totalChunks;
         } catch (Exception e) {
             logger.error("计算文件总分片数失败 => fileMd5: {}, userId: {}, 错误: {}", fileMd5, userId, e.getMessage(), e);

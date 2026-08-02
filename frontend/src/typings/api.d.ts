@@ -147,6 +147,8 @@ declare namespace Api {
       uploadedChunks: number[];
       progress: number;
       status: UploadStatus;
+      vectorizationStatus?: number; // 向量化状态：0-未开始，1-处理中，2-已完成，3-失败
+      vectorizationError?: string; // 向量化错误信息
       createdAt?: string;
       mergedAt?: string;
       requestIds?: string[]; // 请求ID，用于取消上传
@@ -190,6 +192,25 @@ declare namespace Api {
 
     interface Token {
       cmdToken: string;
+    }
+
+    interface ConversationListItem {
+      conversationId: string;
+      title: string;
+      createdAt: string;
+      lastActiveAt: string;
+      messageCount: number;
+      lastMessagePreview: string;
+    }
+
+    interface WsChatMessage {
+      type: 'chat';
+      conversationId: string;
+      message: string;
+    }
+
+    interface CreateConversationResponse {
+      conversationId: string;
     }
   }
 

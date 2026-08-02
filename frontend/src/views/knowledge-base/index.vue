@@ -1,13 +1,16 @@
 <script setup lang="tsx">
 import type { UploadFileInfo } from 'naive-ui';
-import { NButton, NEllipsis, NModal, NPopconfirm, NProgress, NTag, NUpload } from 'naive-ui';
-import { uploadAccept } from '@/constants/common';
+import { NButton, NEllipsis, NModal, NPopconfirm, NProgress, NTag, NTooltip, NUpload } from 'naive-ui';
+import { MAX_UPLOAD_FILE_SIZE, uploadAccept } from '@/constants/common';
 import { fakePaginationRequest } from '@/service/request';
+import { useAuthStore } from '@/store/modules/auth';
 import { UploadStatus } from '@/enum';
 import SvgIcon from '@/components/custom/svg-icon.vue';
 import FilePreview from '@/components/custom/file-preview.vue';
 import UploadDialog from './modules/upload-dialog.vue';
 import SearchDialog from './modules/search-dialog.vue';
+
+const authStore = useAuthStore();
 
 const appStore = useAppStore();
 
@@ -75,6 +78,12 @@ const { columns, columnChecks, data, getData, loading } = useTable({
       render: row => renderStatus(row.status, row.progress)
     },
     {
+      key: 'vectorizationStatus',
+      title: '向量化状态',
+      width: 120,
+      render: row => renderVectorizationStatus(row.vectorizationStatus, row.vectorizationError)
+    },
+    {
       key: 'orgTagName',
       title: '组织标签',
       width: 150,
@@ -102,16 +111,18 @@ const { columns, columnChecks, data, getData, loading } = useTable({
           <NButton type="primary" ghost size="small" onClick={() => handleFilePreview(row.fileName)}>
             预览
           </NButton>
-          <NPopconfirm onPositiveClick={() => handleDelete(row.fileMd5)}>
-            {{
-              default: () => '确认删除当前文件吗？',
-              trigger: () => (
-                <NButton type="error" ghost size="small">
-                  删除
-                </NButton>
-              )
-            }}
-          </NPopconfirm>
+          {!authStore.isGuest && (
+            <NPopconfirm onPositiveClick={() => handleDelete(row.fileMd5)}>
+              {{
+                default: () => '确认删除当前文件吗？',
+                trigger: () => (
+                  <NButton type="error" ghost size="small">
+                    删除
+                  </NButton>
+                )
+              }}
+            </NPopconfirm>
+          )}
         </div>
       )
     }
@@ -122,13 +133,35 @@ const store = useKnowledgeBaseStore();
 const { tasks } = storeToRefs(store);
 
 const totalCount = computed(() => tasks.value.length);
-const completedCount = computed(() => tasks.value.filter(item => item.status === UploadStatus.Completed).length);
+const vectorizedCount = computed(() => tasks.value.filter(item => item.vectorizationStatus === 2).length);
 const privateCount = computed(() => tasks.value.filter(item => !(item.public || item.isPublic)).length);
-const processingCount = computed(() => tasks.value.filter(item => item.status !== UploadStatus.Completed).length);
+const vectorizingCount = computed(() => tasks.value.filter(item => item.vectorizationStatus === 1).length);
+
+let vectorizationRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 onMounted(async () => {
   await getList();
 });
+
+onBeforeUnmount(() => {
+  if (vectorizationRefreshTimer) clearTimeout(vectorizationRefreshTimer);
+});
+
+function scheduleVectorizationRefresh() {
+  if (vectorizationRefreshTimer) clearTimeout(vectorizationRefreshTimer);
+
+  const hasPendingVectorization = tasks.value.some(
+    item =>
+      item.status === UploadStatus.Completed &&
+      (item.vectorizationStatus === undefined || item.vectorizationStatus === 0 || item.vectorizationStatus === 1)
+  );
+
+  if (!hasPendingVectorization) return;
+
+  vectorizationRefreshTimer = setTimeout(async () => {
+    await getList();
+  }, 3000);
+}
 
 /** 异步获取列表函数 该函数主要用于更新或初始化上传任务列表 它首先调用getData函数获取数据，然后根据获取到的数据状态更新任务列表 */
 async function getList() {
@@ -137,6 +170,7 @@ async function getList() {
 
   if (data.value.length === 0) {
     tasks.value = [];
+    scheduleVectorizationRefresh();
     return;
   }
 
@@ -148,7 +182,7 @@ async function getList() {
       const index = tasks.value.findIndex(task => task.fileMd5 === item.fileMd5);
       // 如果找到匹配项，则更新其状态
       if (index !== -1) {
-        tasks.value[index].status = UploadStatus.Completed;
+        Object.assign(tasks.value[index], item);
       } else {
         // 如果没有找到匹配项，则将该项目添加到任务列表中
         tasks.value.push(item);
@@ -159,6 +193,8 @@ async function getList() {
       tasks.value.push(item);
     }
   });
+
+  scheduleVectorizationRefresh();
 }
 
 async function handleDelete(fileMd5: string) {
@@ -205,6 +241,34 @@ function renderStatus(status: UploadStatus, percentage: number) {
   return <NProgress percentage={percentage} processing />;
 }
 
+// 渲染向量化状态
+function renderVectorizationStatus(status: number | undefined, errorMsg?: string) {
+  if (status === 0) {
+    return <NTag type="default">未开始</NTag>;
+  }
+  if (status === 1) {
+    return <NTag type="info">处理中</NTag>;
+  }
+  if (status === 2) {
+    return <NTag type="success">已完成</NTag>;
+  }
+  if (status === 3) {
+    return (
+      <NTooltip>
+        {{
+          trigger: () => (
+            <NTag type="error" class="cursor-help">
+              失败
+            </NTag>
+          ),
+          default: () => errorMsg || '向量化失败'
+        }}
+      </NTooltip>
+    );
+  }
+  return <NTag type="default">未开始</NTag>;
+}
+
 // #region 文件续传
 function renderResumeUploadButton(row: Api.KnowledgeBase.UploadTask) {
   if (row.status === UploadStatus.Break) {
@@ -241,7 +305,13 @@ async function onBeforeUpload(
   options: { file: UploadFileInfo; fileList: UploadFileInfo[] },
   row: Api.KnowledgeBase.UploadTask
 ) {
-  const md5 = await calculateMD5(options.file.file!);
+  const file = options.file.file!;
+  if (file.size > MAX_UPLOAD_FILE_SIZE) {
+    window.$message?.error('单个文件不能超过 200MB');
+    return false;
+  }
+
+  const md5 = await calculateMD5(file);
   if (md5 !== row.fileMd5) {
     window.$message?.error('两次上传的文件不一致');
     return false;
@@ -252,7 +322,7 @@ async function onBeforeUpload(
     params: { file_md5: row.fileMd5 }
   });
   if (!error) {
-    row.file = options.file.file!;
+    row.file = file;
     row.status = UploadStatus.Pending;
     row.progress = progress.progress;
     row.uploadedChunks = progress.uploaded;
@@ -282,8 +352,8 @@ async function onBeforeUpload(
           <icon-solar:check-circle-bold-duotone />
         </span>
         <div>
-          <p>已入库</p>
-          <strong>{{ completedCount }}</strong>
+          <p>向量化完成</p>
+          <strong>{{ vectorizedCount }}</strong>
         </div>
       </div>
       <div class="overview-card">
@@ -300,15 +370,21 @@ async function onBeforeUpload(
           <icon-solar:refresh-circle-bold-duotone />
         </span>
         <div>
-          <p>处理中</p>
-          <strong>{{ processingCount }}</strong>
+          <p>向量处理中</p>
+          <strong>{{ vectorizingCount }}</strong>
         </div>
       </div>
     </div>
 
     <NCard title="知识资产" :bordered="false" size="small" class="paper-card sm:flex-1-hidden card-wrapper">
       <template #header-extra>
-        <TableHeaderOperation v-model:columns="columnChecks" :loading="loading" @add="handleUpload" @refresh="getList">
+        <TableHeaderOperation
+          v-model:columns="columnChecks"
+          :loading="loading"
+          :addable="!authStore.isGuest"
+          @add="handleUpload"
+          @refresh="getList"
+        >
           <template #prefix>
             <NButton size="small" ghost type="primary" @click="handleSearch">
               <template #icon>

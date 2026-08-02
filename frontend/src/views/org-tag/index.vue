@@ -1,8 +1,10 @@
 <script setup lang="tsx">
 import { NButton, NPopconfirm } from 'naive-ui';
+import { useAuthStore } from '@/store/modules/auth';
 import OrgTagOperateDialog from './modules/org-tag-operate-dialog.vue';
 
 const appStore = useAppStore();
+const authStore = useAuthStore();
 
 const { columns, columnChecks, data, loading, getData } = useTable({
   apiFn: fetchGetOrgTagList,
@@ -29,22 +31,29 @@ const { columns, columnChecks, data, loading, getData } = useTable({
       width: 240,
       render: row => (
         <div class="flex gap-2">
-          <NButton type="success" ghost size="small" onClick={() => addChild(row)}>
-            新增下级
-          </NButton>
-          <NButton type="primary" ghost size="small" onClick={() => edit(row)}>
-            编辑
-          </NButton>
-          <NPopconfirm onPositiveClick={() => handleDelete(row.tagId!)}>
-            {{
-              default: () => '确认删除当前标签吗？',
-              trigger: () => (
-                <NButton type="error" ghost size="small">
-                  删除
-                </NButton>
-              )
-            }}
-          </NPopconfirm>
+          {!authStore.isGuest && (
+            <>
+              <NButton type="success" ghost size="small" onClick={() => addChild(row)}>
+                新增下级
+              </NButton>
+              <NButton type="primary" ghost size="small" onClick={() => edit(row)}>
+                编辑
+              </NButton>
+              <NPopconfirm onPositiveClick={() => handleDelete(row.tagId!)}>
+                {{
+                  default: () => '确认删除当前标签吗？',
+                  trigger: () => (
+                    <NButton type="error" ghost size="small">
+                      删除
+                    </NButton>
+                  )
+                }}
+              </NPopconfirm>
+            </>
+          )}
+          {authStore.isGuest && (
+            <span class="text-#999 text-13px">只读</span>
+          )}
         </div>
       )
     }
@@ -83,7 +92,7 @@ async function handleDelete(tagId: string) {
   <div class="paper-page flex-col-stretch gap-16px overflow-hidden <sm:overflow-auto">
     <NCard title="组织标签" :bordered="false" size="small" class="paper-card sm:flex-1-hidden card-wrapper">
       <template #header-extra>
-        <TableHeaderOperation v-model:columns="columnChecks" :loading="loading" @add="handleAdd" @refresh="getData" />
+        <TableHeaderOperation v-model:columns="columnChecks" :loading="loading" :addable="!authStore.isGuest" @add="handleAdd" @refresh="getData" />
       </template>
       <NDataTable
         remote

@@ -127,9 +127,9 @@ async function handleSourceFileClick(fileName: string) {
       </div>
     </div>
     <div v-else class="flex items-center gap-4">
-      <NAvatar class="assistant-avatar">
-        <SystemLogo class="text-6" />
-      </NAvatar>
+      <div class="assistant-avatar size-36px flex-shrink-0 rd-50% overflow-hidden border border-[rgb(var(--primary-color)/0.14)]">
+        <img src="/rag.png" class="size-full object-cover" alt="知识库助手" />
+      </div>
       <div class="flex-col gap-1">
         <NText class="text-4 font-bold">知识库助手</NText>
         <NText class="text-3 color-gray-500">{{ formatDate(msg.timestamp) }}</NText>
@@ -161,10 +161,8 @@ async function handleSourceFileClick(fileName: string) {
   background: rgb(var(--success-color));
 }
 
-:deep(.assistant-avatar) {
-  color: rgb(var(--primary-color));
+.assistant-avatar {
   background: rgb(var(--primary-color) / 0.08);
-  border: 1px solid rgb(var(--primary-color) / 0.14);
 }
 
 .assistant-message-shell {
@@ -173,9 +171,9 @@ async function handleSourceFileClick(fileName: string) {
 
 :deep(.assistant-message-card) {
   max-width: min(100%, 60rem);
-  border: 1px solid rgb(15 23 42 / 0.08);
+  border: 1px solid rgb(var(--base-text-color) / 0.08);
   border-radius: 8px;
-  background: rgb(248 250 252);
+  background: rgb(var(--container-bg-color));
   padding: 16px 18px;
 }
 

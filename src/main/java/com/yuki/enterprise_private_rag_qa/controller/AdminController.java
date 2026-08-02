@@ -258,8 +258,6 @@ public class AdminController {
     @GetMapping("/org-tags")
     public ResponseEntity<?> getAllOrganizationTags(@RequestHeader("Authorization") String token) {
         String adminUsername = jwtUtils.extractUsernameFromToken(token.replace("Bearer ", ""));
-        validateAdmin(adminUsername);
-        
         try {
             List<OrganizationTag> tags = organizationTagRepository.findAll();
             return ResponseEntity.ok(Map.of("code", 200, "message", "获取组织标签成功", "data", tags));
@@ -301,13 +299,11 @@ public class AdminController {
     @GetMapping("/org-tags/tree")
     public ResponseEntity<?> getOrganizationTagTree(@RequestHeader("Authorization") String token) {
         String adminUsername = jwtUtils.extractUsernameFromToken(token.replace("Bearer ", ""));
-        validateAdmin(adminUsername);
-        
         try {
             List<Map<String, Object>> tagTree = userService.getOrganizationTagTree();
             return ResponseEntity.ok(Map.of(
-                "code", 200, 
-                "message", "获取组织标签树成功", 
+                "code", 200,
+                "message", "获取组织标签树成功",
                 "data", tagTree
             ));
         } catch (Exception e) {

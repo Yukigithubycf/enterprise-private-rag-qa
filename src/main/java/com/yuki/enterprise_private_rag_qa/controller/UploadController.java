@@ -80,6 +80,21 @@ public class UploadController {
         
         LogUtils.PerformanceMonitor monitor = LogUtils.startPerformanceMonitor("UPLOAD_CHUNK");
         try {
+            if (totalSize > UploadService.MAX_FILE_SIZE_BYTES) {
+                monitor.end("文件超过200MB限制");
+                Map<String, Object> errorResponse = new HashMap<>();
+                errorResponse.put("code", HttpStatus.PAYLOAD_TOO_LARGE.value());
+                errorResponse.put("message", "单个文件不能超过200MB");
+                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(errorResponse);
+            }
+            if (totalSize <= 0) {
+                monitor.end("文件大小无效");
+                Map<String, Object> errorResponse = new HashMap<>();
+                errorResponse.put("code", HttpStatus.BAD_REQUEST.value());
+                errorResponse.put("message", "文件大小必须大于0");
+                return ResponseEntity.badRequest().body(errorResponse);
+            }
+
             // 文件类型验证（仅在第一个分片时进行验证）
             if (chunkIndex == 0) {
                 FileTypeValidationService.FileTypeValidationResult validationResult = 
@@ -149,6 +164,13 @@ public class UploadController {
             response.put("data", data);
             
             return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            LogUtils.logBusinessError("UPLOAD_CHUNK", userId, "分片上传参数无效: fileMd5=%s, fileName=%s, chunkIndex=%d", e, fileMd5, fileName, chunkIndex);
+            monitor.end("分片上传参数无效: " + e.getMessage());
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("code", HttpStatus.BAD_REQUEST.value());
+            errorResponse.put("message", e.getMessage());
+            return ResponseEntity.badRequest().body(errorResponse);
         } catch (Exception e) {
             String fileType = getFileType(fileName);
             LogUtils.logBusinessError("UPLOAD_CHUNK", userId, "分片上传失败: fileMd5=%s, fileName=%s, fileType=%s, chunkIndex=%d", e, fileMd5, fileName, fileType, chunkIndex);
@@ -255,6 +277,14 @@ public class UploadController {
                 errorResponse.put("code", HttpStatus.FORBIDDEN.value());
                 errorResponse.put("message", "没有权限操作此文件");
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
+            }
+
+            if (fileUpload.getTotalSize() > UploadService.MAX_FILE_SIZE_BYTES) {
+                monitor.end("合并失败：文件超过200MB限制");
+                Map<String, Object> errorResponse = new HashMap<>();
+                errorResponse.put("code", HttpStatus.PAYLOAD_TOO_LARGE.value());
+                errorResponse.put("message", "单个文件不能超过200MB");
+                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(errorResponse);
             }
             
             LogUtils.logBusiness("MERGE_FILE", userId, "权限验证通过，开始合并文件: fileMd5=%s, fileName=%s, fileType=%s", request.fileMd5(), request.fileName(), fileType);

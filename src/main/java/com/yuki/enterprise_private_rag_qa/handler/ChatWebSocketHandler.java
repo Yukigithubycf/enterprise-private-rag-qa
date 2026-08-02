@@ -47,21 +47,32 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             logger.info("接收到消息，用户ID: {}，会话ID: {}，消息长度: {}", 
                        userId, session.getId(), payload.length());
             
-            // 检查是否是JSON格式的系统指令
+            // 检查是否是JSON格式的消息
             if (payload.trim().startsWith("{")) {
                 try {
                     Map<String, Object> jsonMessage = objectMapper.readValue(payload, Map.class);
                     String messageType = (String) jsonMessage.get("type");
                     String internalToken = (String) jsonMessage.get("_internal_cmd_token");
-                    
-                    // 只有包含正确内部令牌的停止指令才处理
+
+                    // 停止指令
                     if ("stop".equals(messageType) && INTERNAL_CMD_TOKEN.equals(internalToken)) {
-                        // 处理停止指令
                         logger.info("收到有效的停止按钮指令，用户ID: {}，会话ID: {}", userId, session.getId());
                         chatHandler.stopResponse(userId, session);
                         return;
                     }
-                    
+
+                    // 多对话聊天消息
+                    if ("chat".equals(messageType)) {
+                        String conversationId = (String) jsonMessage.get("conversationId");
+                        String messageText = (String) jsonMessage.get("message");
+                        String guestSessionId = (String) jsonMessage.get("guestSessionId");
+                        if (messageText != null && !messageText.isBlank()) {
+                            logger.info("收到多对话聊天消息，用户ID: {}，conversationId: {}", userId, conversationId);
+                            chatHandler.processMessage(userId, messageText, conversationId, guestSessionId, session);
+                            return;
+                        }
+                    }
+
                     // 其他JSON消息当作普通消息处理
                     logger.debug("收到JSON格式的聊天消息，当作普通消息处理");
                 } catch (Exception jsonParseError) {
@@ -69,9 +80,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                     logger.debug("JSON解析失败，当作普通消息处理: {}", jsonParseError.getMessage());
                 }
             }
-            
+
             // 普通聊天消息处理（保持向下兼容）
-            chatHandler.processMessage(userId, payload, session);
+            chatHandler.processMessage(userId, payload, null, session);
             
         } catch (Exception e) {
             logger.error("处理消息出错，用户ID: {}，会话ID: {}，错误: {}", 

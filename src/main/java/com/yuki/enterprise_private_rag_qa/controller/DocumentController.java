@@ -131,6 +131,8 @@ public class DocumentController {
                 dto.put("fileName", file.getFileName());
                 dto.put("totalSize", file.getTotalSize());
                 dto.put("status", file.getStatus());
+                dto.put("vectorizationStatus", getVectorizationStatus(file));
+                dto.put("vectorizationError", file.getVectorizationError());
                 dto.put("userId", file.getUserId());
                 dto.put("public", file.isPublic());
                 dto.put("createdAt", file.getCreatedAt());
@@ -182,6 +184,8 @@ public class DocumentController {
                 dto.put("fileName", file.getFileName());
                 dto.put("totalSize", file.getTotalSize());
                 dto.put("status", file.getStatus());
+                dto.put("vectorizationStatus", getVectorizationStatus(file));
+                dto.put("vectorizationError", file.getVectorizationError());
                 dto.put("userId", file.getUserId());
                 dto.put("public", file.isPublic());
                 dto.put("createdAt", file.getCreatedAt());
@@ -211,6 +215,10 @@ public class DocumentController {
             response.put("message", "获取用户上传文件列表失败: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
+    }
+
+    private int getVectorizationStatus(FileUpload file) {
+        return file.getVectorizationStatus() == null ? 0 : file.getVectorizationStatus();
     }
     
     /**
@@ -502,4 +510,4 @@ public class DocumentController {
             return tagId; // 发生错误时返回原tagId
         }
     }
-} 
+}

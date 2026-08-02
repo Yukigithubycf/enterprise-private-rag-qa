@@ -17,6 +17,14 @@ export function fetchLogin(username: string, password: string) {
   });
 }
 
+/** Guest login (no credentials needed, chat-only access) */
+export function fetchGuestLogin() {
+  return request<{ token: string }>({
+    url: '/guest/login',
+    method: 'post'
+  });
+}
+
 export function fetchLogout() {
   return request({ url: '/users/logout', method: 'post' });
 }

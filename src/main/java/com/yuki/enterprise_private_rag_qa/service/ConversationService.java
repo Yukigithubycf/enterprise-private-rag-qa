@@ -30,8 +30,21 @@ public class ConversationService {
      * @param answer 系统回答内容
      */
     public void recordConversation(String username, String question, String answer) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new CustomException("User not found", HttpStatus.NOT_FOUND));
+        // 游客用户不持久化到 MySQL
+        if (username == null || "guest".equals(username) || username.startsWith("guest_")) {
+            return;
+        }
+
+        // 尝试通过用户名或数字 ID 查找用户
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) {
+            try {
+                Long userId = Long.parseLong(username);
+                user = userRepository.findById(userId).orElse(null);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (user == null) return;
 
         Conversation conversation = new Conversation();
         conversation.setUser(user);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { uploadAccept } from '@/constants/common';
+import type { UploadFileInfo } from 'naive-ui';
+import { MAX_UPLOAD_FILE_SIZE, uploadAccept } from '@/constants/common';
 
 defineOptions({
   name: 'UploadDialog'
@@ -37,10 +38,26 @@ function close() {
 const store = useKnowledgeBaseStore();
 async function handleSubmit() {
   await validate();
+
+  const file = model.value.fileList?.[0]?.file;
+  if (!file || file.size > MAX_UPLOAD_FILE_SIZE) {
+    window.$message?.error('单个文件不能超过 200MB');
+    return;
+  }
+
   loading.value = true;
   await store.enqueueUpload(model.value);
   loading.value = false;
   close();
+}
+
+function handleBeforeUpload(options: { file: UploadFileInfo }) {
+  const file = options.file.file;
+  if (file && file.size > MAX_UPLOAD_FILE_SIZE) {
+    window.$message?.error('单个文件不能超过 200MB');
+    return false;
+  }
+  return true;
 }
 
 watch(visible, () => {
@@ -95,9 +112,11 @@ function onUpdate(option: unknown) {
           :max="1"
           :multiple="false"
           :default-upload="false"
+          :on-before-upload="handleBeforeUpload"
         >
           <NButton type="primary" ghost>选择文件</NButton>
         </NUpload>
+        <div class="mt-6px text-12px text-gray-500">支持 PDF、Word、TXT，单个文件不超过 200MB</div>
       </NFormItem>
     </NForm>
     <template #action>

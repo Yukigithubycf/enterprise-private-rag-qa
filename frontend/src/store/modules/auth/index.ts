@@ -2,7 +2,7 @@ import { computed, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { defineStore } from 'pinia';
 import { useLoading } from '@sa/hooks';
-import { fetchGetUserInfo, fetchLogin, fetchLogout } from '@/service/api';
+import { fetchGetUserInfo, fetchGuestLogin, fetchLogin, fetchLogout } from '@/service/api';
 import { useRouterPush } from '@/hooks/common/router';
 import { localStg } from '@/utils/storage';
 import { SetupStoreId } from '@/enum';
@@ -38,7 +38,94 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
   });
 
   /** Is login */
+  const isGuest = computed(() => userInfo.role === 'GUEST');
+
   const isLogin = computed(() => Boolean(token.value));
+
+  let autoAdminLoginTask: Promise<boolean> | null = null;
+
+  async function performAutoAdminLogin() {
+    if (token.value && userInfo.id && isAdmin.value) {
+      return true;
+    }
+
+    const storedToken = getToken();
+
+    if (storedToken && storedToken !== 'dev-admin-token') {
+      const pass = await getUserInfo();
+
+      if (pass && isAdmin.value) {
+        token.value = storedToken;
+        return true;
+      }
+    }
+
+    // Remove stale credentials before calling the public login endpoint.
+    clearAuthStorage();
+    token.value = '';
+
+    const username = import.meta.env.VITE_AUTO_ADMIN_USERNAME;
+    const password = import.meta.env.VITE_AUTO_ADMIN_PASSWORD;
+
+    if (!username || !password) {
+      return false;
+    }
+
+    const { data: loginToken, error } = await fetchLogin(username, password);
+
+    if (error || !loginToken) {
+      return false;
+    }
+
+    return loginByToken(loginToken);
+  }
+
+  /** Sign in with the local administrator account and obtain a real JWT. */
+  async function autoAdminLogin() {
+    if (import.meta.env.VITE_AUTO_ADMIN_LOGIN !== 'Y') {
+      return false;
+    }
+
+    if (!autoAdminLoginTask) {
+      autoAdminLoginTask = performAutoAdminLogin().finally(() => {
+        autoAdminLoginTask = null;
+      });
+    }
+
+    return autoAdminLoginTask;
+  }
+
+  /** Guest login - auto-init without credentials */
+  async function guestLogin() {
+    const { data, error } = await fetchGuestLogin();
+    if (!error && data) {
+      localStg.set('token', data.token);
+      localStg.set('isGuest', true);
+      token.value = data.token;
+      // Set guest user info without calling /users/me (guest not in DB)
+      userInfo.id = -1;
+      userInfo.username = 'guest';
+      userInfo.role = 'GUEST';
+      userInfo.orgTags = [];
+      userInfo.primaryOrg = '';
+      return true;
+    }
+    return false;
+  }
+
+  /** Auto-init: if token exists, load user info; otherwise auto-login as guest */
+  async function initSession() {
+    const hasToken = getToken();
+    if (hasToken) {
+      const pass = await getUserInfo();
+      if (!pass) {
+        // Token invalid but might be guest - try guest auto-login
+        await guestLogin();
+      }
+    } else {
+      await guestLogin();
+    }
+  }
 
   /** Reset auth store */
   async function resetStore() {
@@ -181,6 +268,14 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
   }
 
   async function logout() {
+    // Guest logout: clear session and go to login page
+    if (isGuest.value) {
+      clearAuthStorage();
+      token.value = '';
+      localStg.remove('isGuest');
+      await useRouterPush(false).toLogin();
+      return;
+    }
     const { error } = await fetchLogout();
     if (!error) {
       resetStore();
@@ -194,10 +289,14 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     isStaticSuper,
     isLogin,
     isAdmin,
+    isGuest,
     loginLoading,
     resetStore,
     login,
     logout,
+    autoAdminLogin,
+    guestLogin,
+    initSession,
     initUserInfo,
     setToken
   };

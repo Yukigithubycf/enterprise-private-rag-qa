@@ -37,6 +37,7 @@ public class ChatHandler {
     private final HybridSearchService searchService;
     private final DeepSeekClient deepSeekClient;
     private final RagPipeline ragPipeline;
+    private final ConversationService conversationService;
     private final ObjectMapper objectMapper;
     
     // 用于存储每个会话的完整响应
@@ -51,31 +52,67 @@ public class ChatHandler {
     public ChatHandler(RedisTemplate<String, String> redisTemplate,
                       HybridSearchService searchService,
                       DeepSeekClient deepSeekClient,
-                      RagPipeline ragPipeline) {
+                      RagPipeline ragPipeline,
+                      ConversationService conversationService) {
         this.redisTemplate = redisTemplate;
         this.searchService = searchService;
         this.deepSeekClient = deepSeekClient;
         this.ragPipeline = ragPipeline;
+        this.conversationService = conversationService;
         this.objectMapper = new ObjectMapper();
     }
 
-    public void processMessage(String userId, String userMessage, WebSocketSession session) {
-        logger.info("开始处理消息，用户ID: {}, 会话ID: {}", userId, session.getId());
+    public void processMessage(String userId, String userMessage, String conversationId, WebSocketSession session) {
+        processMessage(userId, userMessage, conversationId, null, session);
+    }
+
+    public void processMessage(String userId, String userMessage, String conversationId, String guestSessionId, WebSocketSession session) {
+        String resolvedUserId = resolveUserId(userId, guestSessionId);
+        logger.info("开始处理消息，用户ID: {}, resolvedUserId: {}, 会话ID: {}, conversationId: {}", userId, resolvedUserId, session.getId(), conversationId);
         try {
             String sessionId = session.getId();
             stopFlags.remove(sessionId);
             cleanupActiveStream(sessionId);
 
             // 1. 获取或创建会话 ID
-            String conversationId = getOrCreateConversationId(userId);
-            logger.info("会话ID: {}, 用户ID: {}", conversationId, userId);
-            
+            final String resolvedConversationId;
+            if (conversationId == null || conversationId.isBlank()) {
+                resolvedConversationId = getOrCreateConversationId(userId);
+            } else {
+                resolvedConversationId = conversationId;
+                // 确保该对话存在于用户的 ZSET 中（懒注册）
+                String userConvKey = "user:" + resolvedUserId + ":conversations";
+                Double score = redisTemplate.opsForZSet().score(userConvKey, conversationId);
+                if (score == null) {
+                    long now = System.currentTimeMillis();
+                    redisTemplate.opsForZSet().add(userConvKey, conversationId, now);
+                    redisTemplate.expire(userConvKey, Duration.ofDays(7));
+
+                    // 初始化 meta
+                    String metaKey = "conversation:" + conversationId + ":meta";
+                    String nowStr = java.time.LocalDateTime.now()
+                            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"));
+                    Map<String, String> meta = new HashMap<>();
+                    meta.put("title", "");
+                    meta.put("createdAt", nowStr);
+                    meta.put("lastActiveAt", nowStr);
+                    meta.put("messageCount", "0");
+                    meta.put("lastMessagePreview", "");
+                    redisTemplate.opsForHash().putAll(metaKey, meta);
+                    redisTemplate.expire(metaKey, Duration.ofDays(7));
+                }
+                // 更新当前活跃对话指针
+                redisTemplate.opsForValue().set("user:" + resolvedUserId + ":current_conversation", resolvedConversationId, Duration.ofDays(7));
+            }
+            final String convId = resolvedConversationId;
+            logger.info("会话ID: {}, 用户ID: {}", convId, userId);
+
             // 为当前会话创建响应构建器
             responseBuilders.put(sessionId, new StringBuilder());
-            activeResponses.put(sessionId, new ActiveResponse(userId, conversationId, userMessage));
-            
+            activeResponses.put(sessionId, new ActiveResponse(userId, convId, userMessage));
+
             // 2. 获取对话历史
-            List<Map<String, String>> history = getConversationHistory(conversationId);
+            List<Map<String, String>> history = getConversationHistory(convId);
             logger.debug("获取到 {} 条历史对话", history.size());
             
             // 3. 格式化对话历史（供 RAG Pipeline 使用）
@@ -123,7 +160,7 @@ public class ChatHandler {
                     // 清理会话响应构建器
                     responseBuilders.remove(sessionId);
                 },
-                () -> completeResponse(userId, conversationId, userMessage, session));
+                () -> completeResponse(resolvedUserId, convId, userMessage, session));
             activeStreams.put(sessionId, stream);
             
         } catch (Exception e) {
@@ -160,6 +197,8 @@ public class ChatHandler {
 
         if (!completeResponse.isBlank()) {
             updateConversationHistory(conversationId, userMessage, completeResponse);
+            // 异步持久化到 MySQL（永久存储，防止 Redis 7 天过期丢失）
+            conversationService.recordConversation(userId, userMessage, completeResponse);
             String redisKey = "user:" + userId + ":current_conversation";
             logger.info("对话存储信息 - Redis键: {}, 值: {}", redisKey, conversationId);
         } else {
@@ -167,6 +206,13 @@ public class ChatHandler {
         }
 
         logger.info("消息处理完成，用户ID: {}", userId);
+    }
+
+    private String resolveUserId(String userId, String guestSessionId) {
+        if ("guest".equals(userId) && guestSessionId != null && !guestSessionId.isEmpty()) {
+            return "guest_" + guestSessionId;
+        }
+        return userId;
     }
 
     private void cleanupActiveStream(String sessionId) {
@@ -236,36 +282,58 @@ public class ChatHandler {
     private void updateConversationHistory(String conversationId, String userMessage, String response) {
         String key = "conversation:" + conversationId;
         List<Map<String, String>> history = getConversationHistory(conversationId);
-        
+
         // 获取当前时间戳
         String currentTimestamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"));
-        
+
         // 添加用户消息（带时间戳）
         Map<String, String> userMsgMap = new HashMap<>();
         userMsgMap.put("role", "user");
         userMsgMap.put("content", userMessage);
         userMsgMap.put("timestamp", currentTimestamp);
         history.add(userMsgMap);
-        
+
         // 添加助手回复（带时间戳）
         Map<String, String> assistantMsgMap = new HashMap<>();
         assistantMsgMap.put("role", "assistant");
         assistantMsgMap.put("content", response);
         assistantMsgMap.put("timestamp", currentTimestamp);
         history.add(assistantMsgMap);
-        
+
         // 限制历史记录长度，保留最近的20条消息
         if (history.size() > 20) {
             history = history.subList(history.size() - 20, history.size());
         }
-        
+
         try {
             String json = objectMapper.writeValueAsString(history);
             redisTemplate.opsForValue().set(key, json, Duration.ofDays(7));
             logger.debug("更新会话历史，会话ID: {}, 总消息数: {}", conversationId, history.size());
+
+            // 更新 meta 哈希
+            updateConversationMeta(conversationId, userMessage, response, history.size(), currentTimestamp);
         } catch (JsonProcessingException e) {
             logger.error("序列化对话历史出错: {}, 会话ID: {}", e.getMessage(), conversationId, e);
         }
+    }
+
+    private void updateConversationMeta(String conversationId, String userMessage, String response, int messageCount, String timestamp) {
+        String metaKey = "conversation:" + conversationId + ":meta";
+        Object existingTitle = redisTemplate.opsForHash().get(metaKey, "title");
+
+        Map<String, String> meta = new HashMap<>();
+        // 仅在首次消息时设置标题
+        if (existingTitle == null || existingTitle.toString().isEmpty()) {
+            String title = userMessage.length() > 40 ? userMessage.substring(0, 40) + "..." : userMessage;
+            meta.put("title", title);
+        }
+        meta.put("lastActiveAt", timestamp);
+        meta.put("messageCount", String.valueOf(messageCount));
+        String preview = response.length() > 50 ? response.substring(0, 50) + "..." : response;
+        meta.put("lastMessagePreview", preview);
+
+        redisTemplate.opsForHash().putAll(metaKey, meta);
+        redisTemplate.expire(metaKey, Duration.ofDays(7));
     }
 
     private String buildContext(List<SearchResult> searchResults) {

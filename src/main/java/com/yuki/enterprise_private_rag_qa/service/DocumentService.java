@@ -126,8 +126,15 @@ public class DocumentService {
      */
     public List<FileUpload> getAccessibleFiles(String userId, String orgTags) {
         logger.info("获取用户可访问文件列表: userId={}", userId);
-        
+
         try {
+            // 游客用户：仅返回公开文件
+            if ("guest".equals(userId)) {
+                List<FileUpload> files = fileUploadRepository.findByUserIdOrIsPublicTrue("guest");
+                logger.info("游客用户获取公开文件列表: fileCount={}", files.size());
+                return files;
+            }
+
             User user;
             if (userId != null && userId.chars().allMatch(Character::isDigit)) {
                 user = userRepository.findById(Long.parseLong(userId))
@@ -136,11 +143,11 @@ public class DocumentService {
                 user = userRepository.findByUsername(userId)
                     .orElseThrow(() -> new RuntimeException("用户不存在: " + userId));
             }
-            
+
             String effectiveUserId = String.valueOf(user.getId());
             List<String> userEffectiveTags = orgTagCacheService.getUserEffectiveOrgTags(user.getUsername());
             logger.debug("用户有效组织标签: {}", userEffectiveTags);
-            
+
             List<FileUpload> files;
             if (userEffectiveTags.isEmpty()) {
                 files = fileUploadRepository.findByUserIdOrIsPublicTrue(effectiveUserId);
@@ -149,7 +156,7 @@ public class DocumentService {
                 files = fileUploadRepository.findAccessibleFilesWithTags(effectiveUserId, userEffectiveTags);
                 logger.debug("使用有效组织标签查询文件");
             }
-            
+
             logger.info("成功获取用户可访问文件列表: userId={}, fileCount={}", userId, files.size());
             return files;
         } catch (Exception e) {

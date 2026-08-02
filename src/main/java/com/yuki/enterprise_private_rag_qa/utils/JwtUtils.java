@@ -284,6 +284,36 @@ public class JwtUtils {
     }
     
     /**
+     * 生成游客 Token（无需数据库记录）
+     * 游客仅可用于对话问答，无文件管理和组织标签管理权限。
+     */
+    public String generateGuestToken() {
+        SecretKey key = getSigningKey();
+        String tokenId = UUID.randomUUID().toString().replace("-", "");
+        long expireTime = System.currentTimeMillis() + EXPIRATION_TIME;
+
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("tokenId", tokenId);
+        claims.put("role", "GUEST");
+        claims.put("userId", "guest");
+        claims.put("orgTags", "");
+        claims.put("primaryOrg", "");
+
+        String token = Jwts.builder()
+                .setClaims(claims)
+                .setSubject("guest")
+                .setExpiration(new Date(expireTime))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+
+        // 缓存 token 信息到 Redis
+        tokenCacheService.cacheToken(tokenId, "guest", "guest", expireTime);
+
+        logger.info("Guest token generated: {}", tokenId);
+        return token;
+    }
+
+    /**
      * 生成 Refresh Token（长期有效的刷新令牌，集成Redis缓存）
      */
     public String generateRefreshToken(String username) {

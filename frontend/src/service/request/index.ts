@@ -110,7 +110,10 @@ function getFlatRequest(options: Partial<RequestOption<App.Service.Response>> = 
         // handle 403 Forbidden error - user needs to login
         if (error.response?.status === 403) {
           const authStore = useAuthStore();
-          authStore.resetStore();
+          // 游客用户不因403被强制登出
+          if (authStore.userInfo.role !== 'GUEST') {
+            authStore.resetStore();
+          }
           return;
         }
 

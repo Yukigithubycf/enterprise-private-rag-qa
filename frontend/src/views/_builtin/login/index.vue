@@ -48,7 +48,7 @@ const activeModule = computed(() => moduleMap[props.module || 'pwd-login']);
           <span class="text-20px font-700">{{ $t('system.title') }}</span>
         </div>
         <h1 class="mb-0 mt-14 max-w-620px text-38px font-700 leading-tight">
-          企业级私有知识库 RAG 问答系统
+          企业级私有知识库RAG问答平台
         </h1>
         <p class="mt-5 max-w-560px text-16px leading-7 color-white/72">
           汇聚企业制度、流程和项目资料，在权限边界内完成检索、问答与来源追溯。
@@ -80,10 +80,10 @@ const activeModule = computed(() => moduleMap[props.module || 'pwd-login']);
               </span>
               <div>
                 <h3 class="m-0 text-22px font-700 lt-sm:text-20px">{{ $t('system.title') }}</h3>
-                <p class="m-0 mt-1 text-13px color-[rgb(var(--base-text-color)/0.56)]">安全登录工作台</p>
+                <p class="m-0 mt-1 text-13px color-[rgb(var(--base-text-color)/0.56)]">管理员登录</p>
               </div>
             </div>
-          <div class="i-flex-col">
+            <div class="i-flex-col">
             <ThemeSchemaSwitch
               :theme-schema="themeStore.themeScheme"
               :show-tooltip="false"

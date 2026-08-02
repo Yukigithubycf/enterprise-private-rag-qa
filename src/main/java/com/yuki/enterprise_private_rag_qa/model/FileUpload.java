@@ -45,6 +45,19 @@ public class FileUpload {
     private int status; // 0-上传中 1-已完成
 
     /**
+     * 向量化处理状态
+     * 0-未开始，1-处理中，2-已完成，3-失败
+     */
+    @Column(name = "vectorization_status", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private Integer vectorizationStatus = 0;
+
+    /**
+     * 向量化失败原因
+     */
+    @Column(name = "vectorization_error", length = 500)
+    private String vectorizationError;
+
+    /**
      * 上传文件的用户的标识符
      * 用于记录哪个用户上传了文件
      */

@@ -88,3 +88,5 @@ backend-dev.err
 backend-dev.out
 ollama-dev.err
 ollama-dev.out
+.dev-logs/
+.pnpm-store/

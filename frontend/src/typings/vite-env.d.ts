@@ -60,6 +60,12 @@ declare namespace Env {
     readonly VITE_SERVICE_EXPIRED_TOKEN_CODES: string;
     /** when the route mode is static, the defined super role */
     readonly VITE_STATIC_SUPER_ROLE: string;
+    /** whether local development should automatically sign in as an administrator */
+    readonly VITE_AUTO_ADMIN_LOGIN?: 'Y' | 'N';
+    /** administrator username used by local automatic sign-in */
+    readonly VITE_AUTO_ADMIN_USERNAME?: string;
+    /** administrator password used by local automatic sign-in */
+    readonly VITE_AUTO_ADMIN_PASSWORD?: string;
     /**
      * other backend service base url
      *

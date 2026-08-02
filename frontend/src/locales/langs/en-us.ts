@@ -1,6 +1,6 @@
 const local: App.I18n.Schema = {
   system: {
-    title: 'QA',
+    title: 'RAG',
     updateTitle: 'System Version Update Notification',
     updateContent: 'A new version of the system has been detected. Do you want to refresh the page immediately?',
     updateConfirm: 'Refresh immediately',
@@ -163,7 +163,6 @@ const local: App.I18n.Schema = {
     500: 'Server Error',
     'iframe-page': 'Iframe',
     chat: 'Chat Assistant',
-    'chat-history': 'Chat History',
     'knowledge-base': 'Knowledge Base',
     'org-tag': 'Organization Tag',
     user: 'User Management',

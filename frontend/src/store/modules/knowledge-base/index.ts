@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_FILE_SIZE, chunkSize } from '@/constants/common';
 import { REQUEST_ID_KEY } from '~/packages/axios/src';
 import { nanoid } from '~/packages/utils/src';
 
@@ -12,24 +13,23 @@ export const useKnowledgeBaseStore = defineStore(SetupStoreId.KnowledgeBase, () 
     const chunkEnd = Math.min(chunkStart + chunkSize, task.totalSize);
     const chunk = task.file.slice(chunkStart, chunkEnd);
 
-    task.chunk = chunk;
     const requestId = nanoid();
     task.requestIds ??= [];
     task.requestIds.push(requestId);
+    const formData = new FormData();
+    formData.append('file', chunk);
+    formData.append('fileMd5', task.fileMd5);
+    formData.append('chunkIndex', String(task.chunkIndex));
+    formData.append('totalSize', String(task.totalSize));
+    formData.append('fileName', task.fileName);
+    formData.append('orgTag', task.orgTag || '');
+    formData.append('isPublic', String(task.isPublic ?? false));
+
     const { error, data } = await request<Api.KnowledgeBase.Progress>({
       url: '/upload/chunk',
       method: 'POST',
-      data: {
-        file: task.chunk,
-        fileMd5: task.fileMd5,
-        chunkIndex: task.chunkIndex,
-        totalSize: task.totalSize,
-        fileName: task.fileName,
-        orgTag: task.orgTag,
-        isPublic: task.isPublic ?? false
-      },
+      data: formData,
       headers: {
-        'Content-Type': 'multipart/form-data',
         [REQUEST_ID_KEY]: requestId
       },
       timeout: 10 * 60 * 1000
@@ -80,6 +80,10 @@ export const useKnowledgeBaseStore = defineStore(SetupStoreId.KnowledgeBase, () 
   async function enqueueUpload(form: Api.KnowledgeBase.Form) {
     // 获取文件列表中的第一个文件
     const file = form.fileList![0].file!;
+    if (file.size > MAX_UPLOAD_FILE_SIZE) {
+      window.$message?.error('单个文件不能超过 200MB');
+      return;
+    }
     // 计算文件的MD5值，用于唯一标识文件
     const md5 = await calculateMD5(file);
 

@@ -14,4 +14,6 @@ export const enableStatusOptions = [
 
 export const chunkSize = 5 * 1024 * 1024;
 
+export const MAX_UPLOAD_FILE_SIZE = 200 * 1024 * 1024;
+
 export const uploadAccept = '.pdf,.doc,.docx,.txt';

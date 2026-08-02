@@ -1,6 +1,5 @@
 <script setup lang="tsx">
 import { NButton, NTag } from 'naive-ui';
-import UserSearch from './modules/user-search.vue';
 import OrgTagSettingDialog from './modules/org-tag-setting-dialog.vue';
 
 const appStore = useAppStore();
@@ -96,9 +95,6 @@ function handleOrgTag(row: Api.User.Item) {
 
 <template>
   <div class="paper-page min-h-500px flex-col-stretch gap-16px overflow-hidden lt-sm:overflow-auto">
-    <Teleport defer to="#header-extra">
-      <UserSearch v-model:model="searchParams" @reset="resetSearchParams" @search="getData" />
-    </Teleport>
     <NCard title="用户列表" :bordered="false" size="small" class="paper-card sm:flex-1-hidden card-wrapper">
       <template #header-extra>
         <TableHeaderOperation v-model:columns="columnChecks" :addable="false" :loading="loading" @refresh="getData" />

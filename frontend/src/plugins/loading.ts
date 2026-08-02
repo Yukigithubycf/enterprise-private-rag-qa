@@ -3,7 +3,6 @@ import { getRgb } from '@sa/color';
 import { DARK_CLASS } from '@/constants/app';
 import { localStg } from '@/utils/storage';
 import { toggleHtmlClass } from '@/utils/common';
-import systemLogo from '@/assets/svg-icon/logo.svg?raw';
 import { $t } from '@/locales';
 
 export function setupLoading() {
@@ -26,8 +25,6 @@ export function setupLoading() {
     'right-0 bottom-0 animate-delay-1500'
   ];
 
-  const logoWithClass = systemLogo.replace('<svg', `<svg class="size-128px text-primary"`);
-
   const dot = loadingClasses
     .map(item => {
       return `<div class="absolute w-16px h-16px bg-primary rounded-8px animate-pulse ${item}"></div>`;
@@ -36,7 +33,7 @@ export function setupLoading() {
 
   const loading = `
 <div class="fixed-center flex-col bg-layout text-base-text" style="${themeVars}">
-  ${logoWithClass}
+  <img src="/rag.png" class="size-128px object-contain rounded-16px text-primary" alt="logo" />
   <div class="w-56px h-56px my-36px">
     <div class="relative h-full animate-spin">
       ${dot}

@@ -71,8 +71,11 @@ public class HybridSearchService {
      * @return 搜索结果列表
      */
     public List<SearchResult> searchWithPermission(String query, String userId, int topK) {
+        if ("guest".equals(userId)) {
+            return search(query, topK);
+        }
         logger.debug("开始带权限搜索，查询: {}, 用户ID: {}", query, userId);
-        
+
         try {
             // 获取用户有效的组织标签（包含层级关系）
             List<String> userEffectiveTags = getUserEffectiveOrgTags(userId);
@@ -238,7 +241,9 @@ public class HybridSearchService {
             logger.warn("语义检索 embedding 失败，返回空列表: {}", text);
             return Collections.emptyList();
         }
-        return safeSemanticSearch(vector, permissionFilter, getRecallK(topK));
+        List<SearchResult> results = safeSemanticSearch(vector, permissionFilter, getRecallK(topK));
+        attachFileNames(results);
+        return results;
     }
 
     /**
@@ -246,7 +251,9 @@ public class HybridSearchService {
      * 供 MultiRouteRetriever 调用。
      */
     public List<SearchResult> keywordSearchByText(String query, Query permissionFilter, int topK, boolean minScore) {
-        return safeKeywordSearch(query, permissionFilter, getRecallK(topK), minScore);
+        List<SearchResult> results = safeKeywordSearch(query, permissionFilter, getRecallK(topK), minScore);
+        attachFileNames(results);
+        return results;
     }
 
     /**
@@ -254,6 +261,9 @@ public class HybridSearchService {
      * 供 MultiRouteRetriever 获取统一的权限过滤条件。
      */
     public Query buildPermissionFilter(String userId) {
+        if ("guest".equals(userId)) {
+            return buildPublicOnlyFilter();
+        }
         List<String> userEffectiveTags = getUserEffectiveOrgTags(userId);
         String userDbId = getUserDbId(userId);
         return buildPermissionFilter(userDbId, userEffectiveTags);

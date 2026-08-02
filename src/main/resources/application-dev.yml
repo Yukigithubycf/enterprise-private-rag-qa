@@ -97,13 +97,13 @@ log4j:
 deepseek:
   api:
     url: https://api.deepseek.com/v1
-    key:
-    # DeepSeek API Key
+    model: deepseek-chat
+    key: ${DEEPSEEK_API_KEY:}
 
 embedding:
   api:
-    url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    key:    # 填入通义千问API key
-    model: text-embedding-v4
-    batch-size: 10  # 单次请求最大行数（DashScope限制为10）
-    dimension: 2048  # 指定向量维度
+    url: https://open.bigmodel.cn/api/paas/v4
+    key: ${EMBEDDING_API_KEY:}
+    model: embedding-3
+    batch-size: 10
+    dimension: 1024

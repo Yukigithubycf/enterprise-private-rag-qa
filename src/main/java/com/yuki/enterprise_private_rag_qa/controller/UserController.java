@@ -31,33 +31,13 @@ public class UserController {
     @Autowired
     private UserRepository userRepository;
 
-    // 用户注册接口
-    // 接收用户请求体中的用户名和密码，并调用用户服务进行注册
+    // 用户注册接口（已关闭，仅保留管理员和游客登录）
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody UserRequest request) {
-        LogUtils.PerformanceMonitor monitor = LogUtils.startPerformanceMonitor("USER_REGISTER");
-        try {
-            if (request.username() == null || request.username().isEmpty() ||
-                    request.password() == null || request.password().isEmpty()) {
-                LogUtils.logUserOperation("anonymous", "REGISTER", "validation", "FAILED_EMPTY_PARAMS");
-                monitor.end("注册失败：参数为空");
-                return ResponseEntity.badRequest().body(Map.of("code", 400, "message", "Username and password cannot be empty"));
-            }
-            
-            userService.registerUser(request.username(), request.password());
-            LogUtils.logUserOperation(request.username(), "REGISTER", "user_creation", "SUCCESS");
-            monitor.end("注册成功");
-            
-            return ResponseEntity.ok(Map.of("code", 200, "message", "User registered successfully"));
-        } catch (CustomException e) {
-            LogUtils.logBusinessError("USER_REGISTER", request.username(), "用户注册失败: %s", e, e.getMessage());
-            monitor.end("注册失败: " + e.getMessage());
-            return ResponseEntity.status(e.getStatus()).body(Map.of("code", e.getStatus().value(), "message", e.getMessage()));
-        } catch (Exception e) {
-            LogUtils.logBusinessError("USER_REGISTER", request.username(), "用户注册异常: %s", e, e.getMessage());
-            monitor.end("注册异常: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("code", 500, "message", "Internal server error"));
-        }
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            "code", 403,
+            "message", "Registration is closed. Please contact the administrator."
+        ));
     }
 
     // 用户登录接口
@@ -111,6 +91,21 @@ public class UserController {
                 throw new CustomException("Invalid token", HttpStatus.UNAUTHORIZED);
             }
 
+            // 游客用户特殊处理（游客不存在于数据库）
+            if ("guest".equals(username)) {
+                Map<String, Object> displayUserData = new LinkedHashMap<>();
+                displayUserData.put("id", -1);
+                displayUserData.put("username", "guest");
+                displayUserData.put("role", "GUEST");
+                displayUserData.put("orgTags", List.of());
+                displayUserData.put("primaryOrg", "");
+
+                LogUtils.logUserOperation(username, "GET_USER_INFO", "user_profile", "SUCCESS");
+                monitor.end("获取游客信息成功");
+
+                return ResponseEntity.ok(Map.of("code", 200, "message", "Get user detail successful", "data", displayUserData));
+            }
+
             User user = userRepository.findByUsername(username)
                     .orElseThrow(() -> new CustomException("User not found", HttpStatus.NOT_FOUND));
 
@@ -119,7 +114,7 @@ public class UserController {
             displayUserData.put("id", user.getId());
             displayUserData.put("username", user.getUsername());
             displayUserData.put("role", user.getRole());
-            
+
             // 添加组织标签信息
             if (user.getOrgTags() != null && !user.getOrgTags().isEmpty()) {
                 List<String> orgTagsList = Arrays.asList(user.getOrgTags().split(","));
@@ -127,10 +122,10 @@ public class UserController {
             } else {
                 displayUserData.put("orgTags", List.of());
             }
-            
+
             // 添加主组织标签信息
             displayUserData.put("primaryOrg", user.getPrimaryOrg());
-            
+
             displayUserData.put("createdAt", user.getCreatedAt());
             displayUserData.put("updatedAt", user.getUpdatedAt());
 

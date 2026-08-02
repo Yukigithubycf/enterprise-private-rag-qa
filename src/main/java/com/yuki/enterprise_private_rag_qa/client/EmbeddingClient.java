@@ -46,12 +46,24 @@ public class EmbeddingClient {
     public List<float[]> embed(List<String> texts) {
         try {
             logger.info("开始生成向量，文本数量: {}", texts.size());
-            
+
             List<float[]> all = new ArrayList<>(texts.size());
             for (int start = 0; start < texts.size(); start += batchSize) {
                 int end = Math.min(start + batchSize, texts.size());
                 List<String> sub = texts.subList(start, end);
                 logger.debug("调用向量 API, 批次: {}-{} (size={})", start, end - 1, sub.size());
+
+                // 添加批次间延迟，避免触发速率限制（每批次间隔 2 秒）
+                if (start > 0) {
+                    try {
+                        Thread.sleep(2000);
+                        logger.debug("批次间延迟 2 秒");
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException("向量生成被中断", ie);
+                    }
+                }
+
                 String response = callApiOnce(sub);
                 all.addAll(parseVectors(response));
             }
@@ -67,7 +79,7 @@ public class EmbeddingClient {
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("model", modelId);
         requestBody.put("input", batch);
-        requestBody.put("dimension", dimension);  // 直接在根级别设置dimension
+        requestBody.put("dimensions", dimension);  // 直接在根级别设置dimensions
         requestBody.put("encoding_format", "float");  // 添加编码格式
 
         return webClient.post()
@@ -75,9 +87,9 @@ public class EmbeddingClient {
                 .bodyValue(requestBody)
                 .retrieve()
                 .bodyToMono(String.class)
-                .retryWhen(Retry.fixedDelay(3, Duration.ofSeconds(1))
+                .retryWhen(Retry.fixedDelay(3, Duration.ofSeconds(5))  // 增加重试间隔到 5 秒
                         .filter(e -> e instanceof WebClientResponseException))
-                .block(Duration.ofSeconds(30));
+                .block(Duration.ofSeconds(60));  // 增加超时时间到 60 秒
     }
 
     private List<float[]> parseVectors(String response) throws Exception {

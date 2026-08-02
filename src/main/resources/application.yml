@@ -26,7 +26,7 @@ spring:
       max-request-size: 100MB
   kafka:
     enabled: true
-    bootstrap-servers: 127.0.0.1:9092
+    bootstrap-servers: 127.0.0.1:19092
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
@@ -80,7 +80,7 @@ file:
 
 elasticsearch:
   host: localhost
-  port: 9200
+  port: 19200
   scheme: http
   username: elastic
   password: PaiSmart2025
@@ -101,17 +101,17 @@ log4j:
 
 deepseek:
   api:
-    url: http://localhost:11434/v1
-    model: deepseek-r1:7b
-    key:
+    url: https://api.deepseek.com/v1
+    model: deepseek-chat
+    key: ${DEEPSEEK_API_KEY:}
 
 embedding:
   api:
-    url: http://localhost:11434/v1
-    key:
-    model: nomic-embed-text:latest
+    url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    key: ${EMBEDDING_API_KEY:}
+    model: text-embedding-v3
     batch-size: 10
-    dimension: 768
+    dimension: 1024
 
 ai:
   prompt:
